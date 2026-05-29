@@ -1,0 +1,31 @@
+# VCS and editor cruft
+.git
+.gitignore
+.DS_Store
+*.swp
+*.swo
+
+# Python caches
+__pycache__/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+*.pyo
+
+# Local env and data
+.env
+.env.*
+configs/.env*
+data/
+notebooks/
+
+# Tests and dev-only files
+tests/
+scripts/
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+

@@ -1,0 +1,28 @@
+{#
+Minimal Llama 3/3.1 Instruct-style chat template.
+Requires tokenizer with special tokens: bos_token == <|begin_of_text|>, and header/eot tokens.
+#}
+
+{# vLLM/transformers 有时会传 messages=None，这里先兜底 #}
+{%- if messages is not defined or messages is none or messages|length == 0 -%}
+{{ bos_token }}
+{%- if add_generation_prompt -%}
+<|start_header_id|>assistant<|end_header_id|>
+{%- endif -%}
+{%- else -%}
+{%- set loop_messages = messages -%}
+{%- if tools is defined and tools is not none and tools|length > 0 -%}
+{# Tools not handled in this minimal template; extend as needed. #}
+{%- endif -%}
+{{ bos_token }}
+{%- for message in loop_messages -%}
+{%- set role = message['role'] -%}
+{%- set content = message['content'] if message['content'] is not none else '' -%}
+<|start_header_id|>{{ role }}<|end_header_id|>
+
+{{ content }}<|eot_id|>
+{%- endfor -%}
+{%- if add_generation_prompt -%}
+<|start_header_id|>assistant<|end_header_id|>
+{%- endif -%}
+{%- endif -%}

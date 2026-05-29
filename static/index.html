@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>llm-ft Chat</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #111827;
+        --text: #e2e8f0;
+        --muted: #94a3b8;
+        --accent: #22d3ee;
+      }
+      html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); }
+      .container { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; height: 100%; }
+      header { padding: 1rem; text-align: center; color: var(--muted); }
+      main { flex: 1 1 auto; overflow: hidden; display: flex; }
+      .chat { background: var(--panel); border-radius: 10px; margin: 0 1rem 1rem; padding: 1rem; display: flex; flex-direction: column; flex: 1; }
+      .messages { flex: 1 1 auto; overflow: auto; padding-right: 0.5rem; }
+      .msg { margin: 0.5rem 0; white-space: pre-wrap; }
+      .msg .role { display: inline-block; font-weight: 600; margin-right: 0.5rem; color: var(--accent); }
+      .controls { display: flex; gap: 0.5rem; margin-top: 0.5rem; }
+      input, button, textarea { font: inherit; }
+      textarea { flex: 1; background: #0b1020; color: var(--text); border: 1px solid #1f2937; border-radius: 8px; padding: 0.75rem; resize: vertical; min-height: 72px; }
+      button { background: #1f2937; color: var(--text); border: 1px solid #334155; border-radius: 8px; padding: 0.75rem 1rem; cursor: pointer; }
+      button[disabled] { opacity: 0.6; cursor: not-allowed; }
+      footer { text-align: center; color: var(--muted); font-size: 0.9rem; padding: 0.5rem 0 1rem; }
+      .hint { color: var(--muted); font-size: 0.9rem; margin-top: 0.25rem; }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h2>llm-ft 聊天演示</h2>
+      </header>
+      <main>
+        <div class="chat">
+          <div class="messages" id="messages"></div>
+          <div class="controls">
+            <textarea id="input" placeholder="输入你的问题... (Cmd/Ctrl+Enter 发送)"></textarea>
+          </div>
+          <div class="controls">
+            <button id="send">发送</button>
+            <button id="stop" disabled>停止</button>
+            <button id="clear">清除</button>
+          </div>
+          <div class="hint">流式返回使用 SSE(OpenAI 风格)，接口：<code>/api/chat</code></div>
+        </div>
+      </main>
+      <footer>
+        FastAPI + vLLM/llama.cpp · 无鉴权 · 本地演示
+      </footer>
+    </div>
+    <script>
+      const messagesEl = document.getElementById('messages');
+      const inputEl = document.getElementById('input');
+      const sendBtn = document.getElementById('send');
+      const stopBtn = document.getElementById('stop');
+      const clearBtn = document.getElementById('clear');
+      let controller = null;
+
+      function appendMessage(role, content) {
+        const div = document.createElement('div');
+        div.className = 'msg';
+        const roleSpan = document.createElement('span');
+        roleSpan.className = 'role';
+        roleSpan.textContent = role === 'assistant' ? 'Assistant' : 'User';
+        const textSpan = document.createElement('span');
+        textSpan.textContent = content;
+        div.appendChild(roleSpan);
+        div.appendChild(textSpan);
+        messagesEl.appendChild(div);
+        messagesEl.scrollTop = messagesEl.scrollHeight;
+        return textSpan;
+      }
+
+      async function send() {
+        const content = inputEl.value.trim();
+        if (!content) return;
+        inputEl.value = '';
+        sendBtn.disabled = true;
+        stopBtn.disabled = false;
+
+        appendMessage('user', content);
+        const assistantSpan = appendMessage('assistant', '');
+
+        const body = {
+          messages: [
+            { role: 'user', content }
+          ],
+          temperature: 0.7,
+          max_tokens: 512,
+          stream: true
+        };
+
+        controller = new AbortController();
+        try {
+          const resp = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+            body: JSON.stringify(body),
+            signal: controller.signal,
+          });
+          if (!resp.ok || !resp.body) {
+            assistantSpan.textContent = '[请求失败]';
+            return;
+          }
+          const reader = resp.body.getReader();
+          const decoder = new TextDecoder();
+          let buf = '';
+          let doneStreaming = false;
+          while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += decoder.decode(value, { stream: true });
+            // SSE lines separated by \n\n; process complete lines
+            const parts = buf.split(/\n\n/);
+            buf = parts.pop() || '';
+            for (const chunk of parts) {
+              const line = chunk.trim();
+              if (!line.startsWith('data:')) continue;
+              const data = line.slice(5).trim();
+              if (data === '[DONE]') {
+                doneStreaming = true;
+                break;
+              }
+              try {
+                const obj = JSON.parse(data);
+                const delta = obj?.choices?.[0]?.delta?.content;
+                if (delta) assistantSpan.textContent += delta;
+              } catch (e) {
+                // ignore parse errors
+              }
+            }
+            if (doneStreaming) {
+              try { await reader.cancel(); } catch (e) {}
+              break;
+            }
+          }
+        } catch (e) {
+          if (e.name !== 'AbortError') {
+            assistantSpan.textContent += ' [中断/错误]';
+          }
+        } finally {
+          controller = null;
+          sendBtn.disabled = false;
+          stopBtn.disabled = true;
+        }
+      }
+
+      sendBtn.addEventListener('click', send);
+      inputEl.addEventListener('keydown', (e) => {
+        if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+          send();
+        }
+      });
+      stopBtn.addEventListener('click', () => {
+        if (controller) controller.abort();
+      });
+      clearBtn.addEventListener('click', () => {
+        if (controller) controller.abort();
+        messagesEl.textContent = '';
+        inputEl.value = '';
+      });
+    </script>
+  </body>
+  </html>

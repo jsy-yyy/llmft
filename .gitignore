@@ -28,3 +28,7 @@ data/
 
 # Notebooks
 *.ipynb_checkpoints/
+
+/gguf-out*
+/llama3.1*
+/memory-bank

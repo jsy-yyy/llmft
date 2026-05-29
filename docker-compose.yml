@@ -1,0 +1,36 @@
+version: "3.9"
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: llm-ft-api:local
+    container_name: llm-ft-api
+    ports:
+      - "8000:8000"
+    environment:
+      # API binding
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      # Backend selection: vllm | llama_cpp
+      - MODEL_BACKEND=${MODEL_BACKEND:-vllm}
+      # vLLM backend endpoint
+      - VLLM_HOST=${VLLM_HOST:-host.docker.internal}
+      - VLLM_PORT=${VLLM_PORT:-8001}
+      - VLLM_MODEL_NAME=${VLLM_MODEL_NAME:-local-model}
+      # llama.cpp backend endpoint
+      - LLAMA_HOST=${LLAMA_HOST:-host.docker.internal}
+      - LLAMA_PORT=${LLAMA_PORT:-8002}
+      # Optional: override model name used for OpenAI-style payloads
+      - OPENAI_MODEL=${OPENAI_MODEL:-}
+      # Server-side timeout (seconds)
+      - CHAT_TIMEOUT=${CHAT_TIMEOUT:-120}
+    restart: unless-stopped
+
+# Notes:
+# - This compose file only runs the API container. It expects your inference
+#   backends (vLLM or llama.cpp) to be reachable at the provided hosts/ports.
+# - On macOS/Windows Docker Desktop, host.docker.internal lets the container
+#   reach services running on the host machine.
+

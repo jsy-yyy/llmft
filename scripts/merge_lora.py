@@ -1,6 +1,4 @@
 #!/usr/bin/env python
-from __future__ import annotations
-
 """
 CLI wrapper to merge a LoRA/QLoRA adapter into a base HF model.
 
@@ -22,9 +20,9 @@ Notes:
   - Output directory will contain config.json, tokenizer files, and model-*.safetensors.
 """
 
-from llm_ft.merge import main
+from __future__ import annotations
 
+from llm_ft.merge import main
 
 if __name__ == "__main__":
     main()
-
